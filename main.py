@@ -1,48 +1,105 @@
-import math
-import time
-from utils import load_image, save_image, compare_results
-from motion_blur_gpu import motion_blur_kernel # On importe ton travail
-from numba import cuda
 import numpy as np
+import time
+from PIL import Image
+
+def charger_image(path="images/image1.jpg"):
+    try:
+        img = np.array(Image.open(path).convert("L"))
+        return img
+    except:
+        print(" Image introuvable → génération image de test 512×512")
+        return np.random.randint(0, 8, (512, 512), dtype=np.uint8) * 32
+
+def afficher_menu():
+    print("\n" + "=" * 55)
+    print("RLE GPU — Compression Parallèle")
+    print("=" * 55)
+    print()
+    print("  1 -   Compression CPU (séquentielle)")
+    print("  2️ -   Compression GPU (CUDA parallèle)")
+    print("  3 -   Benchmark complet CPU vs GPU")
+    print("  4 -   Quitter")
+    print()
+    print("=" * 55)
+
+
+def demander_choix():
+    while True:
+        choix = input("Ton choix (1-5) : ").strip()
+        if choix in ['1', '2', '3', '4', '5']:
+            return choix
+        print("  Choix invalide — entre 1 et 5")
+
+
+# ============================================================
+# OPTIONS DU MENU
+# ============================================================
+def option_cpu(img):
+    print("\n" + "-" * 55)
+    print("COMPRESSION CPU")
+    print("-" * 55)
+    from rle_cpu import rle_encode_image_cpu, afficher_resultats_console_cpu
+
+    t0  = time.perf_counter()
+    enc = rle_encode_image_cpu(img)
+    t_cpu = time.perf_counter() - t0
+
+    afficher_resultats_console_cpu(img, enc, t_cpu)
+
+
+def option_gpu(img):
+    print("\n" + "-" * 55)
+    print("   ⚡ COMPRESSION GPU")
+    print("-" * 55)
+    from rle_gpu import rle_encode_image_gpu, afficher_resultats_console
+
+    # Warm-up
+    print(" Warm-up GPU...")
+    tiny = np.random.randint(0, 256, (64, 64), dtype=np.uint8)
+    rle_encode_image_gpu(tiny)
+    print(" Warm-up terminé\n")
+
+    t0  = time.perf_counter()
+    enc = rle_encode_image_gpu(img)
+    t_gpu = time.perf_counter() - t0
+
+    afficher_resultats_console(img, enc, t_gpu)
+
+
+
+def option_benchmark():
+    print("\n" + "-" * 55)
+    print("  BENCHMARK CPU vs GPU")
+    print("-" * 55)
+    from benchmark_rle import run_benchmark
+    run_benchmark()
+
 
 def main():
-    # 1. Charger l'image via utils
-    input_path = "images/image1.jpg"
-    img_data = load_image(input_path)
-    
-    if img_data is None:
-        return
+    print("\n" + "=" * 55)
+    print("   Chargement de l'image...")
+    print("=" * 55)
+    img = charger_image("images/image1.jpg")
 
-    h, w, c = img_data.shape
-    
-    # 2. Préparer les données sur GPU
-    d_input = cuda.to_device(img_data)
-    d_output = cuda.device_array((h, w, c), dtype=np.float32)
-    
-    # Paramètres : angle de 45° et flou de 30 pixels
-    angle = math.radians(45)
-    kernel_size = 30
-    
-    # 3. Configurer la grille CUDA
-    threads_per_block = (16, 16)
-    blocks_x = math.ceil(w / threads_per_block[0])
-    blocks_y = math.ceil(h / threads_per_block[1])
-    blocks_grid = (blocks_x, blocks_y)
-    
-    # 4. Lancer et chronométrer
-    print(f"Traitement d'une image {w}x{h} sur RTX 4060...")
-    start_gpu = time.time()
-    
-    motion_blur_kernel[blocks_grid, threads_per_block](d_input, d_output, angle, kernel_size)
-    cuda.synchronize() # Important pour mesurer le temps réel !
-    
-    end_gpu = time.time()
-    
-    # 5. Récupérer et sauvegarder
-    result = d_output.copy_to_host()
-    save_image(result, "images/result_gpu.png")
-    
-    print(f"Calcul GPU terminé en : {end_gpu - start_gpu:.4f}s")
+    while True:
+        afficher_menu()
+        choix = demander_choix()
+
+        if choix == '1':
+            option_cpu(img)
+
+        elif choix == '2':
+            option_gpu(img)
+
+        elif choix == '3':
+            option_benchmark()
+
+        elif choix == '4':
+            break
+
+        # Pause avant de réafficher le menu
+        input("\n  ⏎  Appuie sur Entrée pour revenir au menu...")
+
 
 if __name__ == "__main__":
     main()

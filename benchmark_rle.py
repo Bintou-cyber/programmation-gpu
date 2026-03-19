@@ -59,7 +59,7 @@ def run_benchmark():
         print(f"   GPU     : {t_gpu:.4f} s")
         print(f"   Speedup : {speedup:.0f}x ")
         print(f"   Ratio   : {ratio:.2f}x")
-        print(f"   Résultats identiques : {'✅' if ok else '❌'}\n")
+        print(f"   Résultats identiques : {'Ok' if ok else 'Nop'}\n")
 
 
     print("=" * 60)
